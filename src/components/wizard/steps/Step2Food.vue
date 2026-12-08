@@ -43,7 +43,7 @@
           class="food-item"
       >
         <span class="food-name">{{ item.name }}</span>
-        <span class="food-co2">{{ (item.ecv / 1000).toFixed(2) }} kg CO₂/kg</span>
+        <span class="food-co2">{{ Number(item.ecv ?? 0).toFixed(2) }} kg CO₂e/kg</span>
         <span v-if="isSelected(item)" class="check">✓</span>
       </button>
     </div>

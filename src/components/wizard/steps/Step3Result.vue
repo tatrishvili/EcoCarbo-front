@@ -69,7 +69,7 @@ const saved = ref(false)
 const saveError = ref('')
 
 const transportLabel = computed(() => {
-  const labels = { 2: 'Voiture', 10: 'Train (TGV)', 14: 'Avion', 7: 'Vélo / Marche' }
+  const labels = { 4: 'Voiture', 2: 'Train (TGV)', 1: 'Avion', 7: 'Vélo / Marche' }
   return labels[props.data.transportId] ?? `Transport #${props.data.transportId}`
 })
 
@@ -82,8 +82,9 @@ onMounted(async () => {
   try {
     const json = await fetchApi(`/transport?km=${props.data.km}&transports=${props.data.transportId}`)
     const item = json.data?.[0] || null
-    // Sécurité si l'API retourne une valeur vide ou 0
-    result.value = item?.value ? (item.value / 1000).toFixed(3) : '0.000'
+    // L'API renvoie déjà des kg CO₂e pour la distance demandée (ex. 100 km en
+    // voiture ≈ 11,06 kg) : pas de division par 1000, qui affichait des tonnes.
+    result.value = item?.value ? Number(item.value).toFixed(2) : '0.00'
   } catch (e) {
     console.error("Erreur calcul:", e)
   }
