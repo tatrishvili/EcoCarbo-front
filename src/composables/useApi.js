@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import { useAuth } from "./useAuth";
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://symfony.mmi-troyes.fr:8319/api'
+const API_URL = import.meta.env.VITE_API_URL || 'https://sae401.mmi24g15.mmi-troyes.fr/api'
 
 export function useApi() {
     const loading = ref(false);
