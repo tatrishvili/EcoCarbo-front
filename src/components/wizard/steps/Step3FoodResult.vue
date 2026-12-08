@@ -16,9 +16,24 @@
           :key="item.slug"
           class="breakdown-item"
       >
-        <span class="item-name">{{ item.name }}</span>
-        <span class="item-value">{{ (item.ecv / 1000).toFixed(3) }} kg CO₂/kg</span>
+        <div class="item-info">
+          <span class="item-name">{{ item.name }}</span>
+          <span class="item-factor">{{ Number(item.ecv ?? 0).toFixed(2) }} kg CO₂e/kg</span>
+        </div>
+        <label class="item-portion">
+          <input
+              type="number"
+              min="0"
+              step="10"
+              :value="portionOf(item)"
+              @input="setPortion(item, $event.target.value)"
+              :aria-label="`Quantité de ${item.name} en grammes`"
+          />
+          <span>g</span>
+        </label>
+        <span class="item-value">{{ co2Of(item).toFixed(2) }} kg</span>
       </div>
+      <p class="portion-hint">Quantités modifiables (portion par défaut : {{ DEFAULT_PORTION_G }} g).</p>
     </div>
 
     <div v-if="isLoggedIn && !saved" class="save-section">
@@ -75,11 +90,25 @@ const saving = ref(false)
 const saved = ref(false)
 const saveError = ref('')
 
+// L'API impactco2.fr donne pour chaque aliment un facteur `ecv` en kg CO₂e par kg
+// d'aliment (ex. bœuf ≈ 28 kg CO₂e/kg). L'ancien calcul additionnait ces facteurs
+// puis divisait par 1000, sans tenir compte de la quantité mangée.
+// Calcul correct : émission (kg CO₂e) = facteur (kg CO₂e/kg) × quantité (kg).
+const DEFAULT_PORTION_G = 150
+const portions = ref({})
+
+const portionOf = (item) => portions.value[item.slug] ?? item.grams ?? DEFAULT_PORTION_G
+
+const setPortion = (item, value) => {
+  const grams = Math.max(0, Number(value) || 0)
+  portions.value = { ...portions.value, [item.slug]: grams }
+}
+
+const co2Of = (item) => (item.ecv ?? 0) * (portionOf(item) / 1000)
+
 const totalCo2 = computed(() => {
-  const total = (props.data.selectedFoods ?? []).reduce((sum, item) => {
-    return sum + (item.ecv ?? 0)
-  }, 0)
-  return (total / 1000).toFixed(3)
+  const total = (props.data.selectedFoods ?? []).reduce((sum, item) => sum + co2Of(item), 0)
+  return total.toFixed(2)
 })
 
 // Fonction de navigation propre
@@ -104,7 +133,9 @@ const handleSave = async () => {
           foods: props.data.selectedFoods.map(f => ({
             name: f.name,
             slug: f.slug,
-            ecv: f.ecv
+            ecv: f.ecv,
+            grams: portionOf(f),
+            co2: Number(co2Of(f).toFixed(3))
           }))
         }
       })
@@ -137,13 +168,28 @@ const handleSave = async () => {
 .breakdown-item {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
   padding: 0.6rem 0;
   border-bottom: 1px solid #4E5669;
   font-size: 0.9rem;
 }
 
+.item-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .item-name { font-weight: 500; color: #ffffff; }
-.item-value { color: #8792A4; }
+.item-factor { color: #8792A4; font-size: 0.75rem; }
+.item-portion { display: flex; align-items: center; gap: 0.25rem; color: #8792A4; }
+.item-portion input {
+  width: 4.5rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 0.5rem;
+  border: 1px solid #4E5669;
+  background: #373E4E;
+  color: #ffffff;
+  text-align: right;
+}
+.item-value { color: #22c55e; font-weight: 700; min-width: 4.5rem; text-align: right; }
+.portion-hint { color: #8792A4; font-size: 0.75rem; margin-top: 0.5rem; }
 
 .success-msg { text-align: center; color: #22c55e; font-weight: 700; margin-bottom: 1rem; }
 

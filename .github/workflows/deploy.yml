@@ -1,0 +1,95 @@
+# CI/CD du front Eco Carbone (Vue 3 + Vite).
+#  - CI (chaque push et pull request) : installation, build. Si le build échoue, rien n'est déployé.
+#  - CD (uniquement sur la branche `finalVersion`, celle qui est en ligne) : le site est construit
+#    ici, sur les machines de GitHub, puis seuls les fichiers construits sont envoyés au VPS.
+#    Le VPS ne lance plus jamais `npm run build` (un build sur le VPS l'avait saturé).
+#
+# Sur le VPS, le front vit dans /var/www/sae401/public à côté du back Symfony (index.php, bundles/) :
+# on n'efface donc rien. Les fichiers d'assets (noms uniques avec hash) sont envoyés d'abord,
+# puis index.html est remplacé en une seule opération à la fin : pas de site à moitié envoyé.
+name: CI/CD Eco Carbone (front)
+
+on:
+  push:
+    branches: [finalVersion]
+  pull_request:
+  workflow_dispatch: # bouton « Run workflow » dans l'onglet Actions
+
+# jamais deux déploiements en même temps (le second attend)
+concurrency:
+  group: eco-carbone-front-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://sae401.mmi24g15.mmi-troyes.fr
+  # URL publique de l'API (pas un secret) : injectée au build par Vite
+  VITE_API_URL: https://sae401.mmi24g15.mmi-troyes.fr/api
+
+jobs:
+  build:
+    name: Construire
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - name: Installer les dépendances
+        run: npm ci
+      - name: Construire le site
+        run: npm run build
+      - name: Garder le site construit pour le déploiement
+        uses: actions/upload-artifact@v7
+        with:
+          name: front
+          path: dist
+          retention-days: 7
+
+  deploy:
+    name: Déployer sur le VPS
+    needs: build
+    if: github.ref == 'refs/heads/finalVersion' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ env.SITE_URL }}
+    env:
+      HOST: mmi24g15.mmi-troyes.fr
+      DEPLOY_USER: mmi24g15
+      PUBLIC_DIR: /var/www/sae401/public
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: front
+          path: dist
+
+      - name: Préparer la clé SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host vps\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n' "$HOST" "$DEPLOY_USER" > ~/.ssh/config
+
+      - name: Envoyer les assets
+        # sans --delete : les anciens fichiers (noms avec hash) restent pour les visiteurs en cours de visite
+        run: rsync -az dist/assets/ "vps:$PUBLIC_DIR/assets/"
+
+      - name: Mettre la nouvelle version en ligne
+        # index.html est envoyé à côté puis renommé par-dessus l'ancien en une étape
+        run: |
+          rsync -az dist/index.html "vps:$PUBLIC_DIR/index.html.new"
+          ssh vps "mv -f $PUBLIC_DIR/index.html.new $PUBLIC_DIR/index.html"
+
+      - name: Vérifier que le site et l'API répondent
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/")
+          echo "/ → $code"; [ "$code" = 200 ] || exit 1
+          # 100 km en voiture thermique : l'API doit renvoyer une valeur en kg CO2e (> 1)
+          value=$(curl -s "$SITE_URL/api/transport?km=100&transports=4" | jq -r '.data[0].value')
+          echo "100 km voiture → $value kg CO2e"
+          awk -v v="$value" 'BEGIN { exit !(v > 1) }'

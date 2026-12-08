@@ -1,7 +1,6 @@
 import { ref, computed } from 'vue'
 
-// ✅ Same URL as useApi.js
-const API_URL = import.meta.env.VITE_API_URL || 'http://symfony.mmi-troyes.fr:8319/api'
+const API_URL = import.meta.env.VITE_API_URL || 'https://sae401.mmi24g15.mmi-troyes.fr/api'
 
 // Shared state — defined outside so it's truly global/singleton
 const token = ref(localStorage.getItem('auth_token') || null)

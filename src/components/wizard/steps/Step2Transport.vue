@@ -36,12 +36,15 @@ import { reactive } from 'vue'
 const props = defineProps(['data'])
 const emit = defineEmits(['next', 'prev'])
 
-// Transport IDs as expected by the impactco2.fr API
+// Identifiants des modes de transport de l'API impactco2.fr (ADEME), vérifiés sur
+// https://impactco2.fr/api/v1/transport : 1 = avion (court / moyen / long selon la
+// distance), 2 = TGV, 4 = voiture thermique, 7 = vélo mécanique.
+// Les anciens identifiants (2 / 10 / 14) correspondaient à TGV / Tramway / RER.
 const transports = [
-  { id: 2,  label: 'Voiture',      icon: '🚗' },
-  { id: 10, label: 'Train (TGV)',  icon: '🚄' },
-  { id: 14, label: 'Avion',        icon: '✈️' },
-  { id: 7,  label: 'Vélo / Marche', icon: '🚲' },
+  { id: 4, label: 'Voiture',       icon: '🚗' },
+  { id: 2, label: 'Train (TGV)',   icon: '🚄' },
+  { id: 1, label: 'Avion',         icon: '✈️' },
+  { id: 7, label: 'Vélo / Marche', icon: '🚲' },
 ]
 
 const local = reactive({
